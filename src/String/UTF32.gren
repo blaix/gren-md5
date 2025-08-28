@@ -1,0 +1,70 @@
+module String.UTF32 exposing (length, toBytes, toString, foldl)
+
+{-| Utilities for working with UTF-32 code points.
+
+@docs length, toBytes, toString, foldl
+
+-}
+
+import Array exposing (Array)
+import Char
+
+
+{-| Number of UTF-32 code points in a String.
+
+    length "hello"
+    --> 5
+
+    length "€"
+    --> 1
+
+-}
+length : String -> Int
+length input =
+    foldl (\_ acc -> acc + 1) 0 input
+
+
+{-| Convert UTF-32 code points to a String.
+    The inverse of `toBytes`.
+
+    toString [ 0x68, 0x65, 0x6C, 0x6C, 0x6F ]
+    --> "hello"
+
+    toString [ 0x20AC ]
+    --> "€"
+
+-}
+toString : Array Int -> String
+toString bytes =
+    Array.foldl (\char string -> string ++ byteToString char) "" bytes
+
+
+{-| Convert a String to UTF-32 code points.
+    The inverse of `toString`.
+
+    toBytes "hello"
+    --> [ 0x68, 0x65, 0x6C, 0x6C, 0x6F ]
+
+    toBytes "€"
+    --> [ 0x20AC ]
+
+-}
+toBytes : String -> Array Int
+toBytes input =
+    foldl (\byte acc -> Array.pushLast byte acc) [] input
+
+
+{-| Fold over a String, processing each UTF-32 code point.
+
+    foldl (+) 0 "A"
+    --> 65
+
+-}
+foldl : (Int -> a -> a) -> a -> String -> a
+foldl op initial input =
+    String.foldl (\c acc -> op (Char.toCode c) acc) initial input
+
+
+byteToString : Int -> String
+byteToString int =
+    Char.fromCode int |> String.fromChar

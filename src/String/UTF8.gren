@@ -1,0 +1,149 @@
+module String.UTF8 exposing (Error(..), length, toBytes, toString, foldl)
+
+{-| Utilities for working with UTF-8 bytes.
+
+@docs Error, length, toBytes, toString, foldl
+
+-}
+
+import Bitwise
+import String.UTF32 as UTF32
+import Array exposing (Array)
+import Char
+
+
+{-| Represents UTF-8 decoding errors.
+-}
+type Error
+    = InvalidSequence
+
+
+{-| Convert UTF-8 bytes to a String.
+
+    toString [ 0x68, 0x65, 0x6C, 0x6C, 0x6F ]
+    --> Ok "hello"
+
+    toString [ 0xF0, 0x9F, 0x92, 0xA9 ]
+    --> Ok "💩"
+
+-}
+toString : Array Int -> Result Error String
+toString input =
+    foldlUTF8 (\char string -> string ++ utf32ByteToString char) "" input
+
+
+utf32ByteToString : Int -> String
+utf32ByteToString byte =
+    Char.fromCode byte |> String.fromChar
+
+
+foldlUTF8 : (Int -> a -> a) -> a -> Array Int -> Result Error a
+foldlUTF8 op acc input =
+    when Array.foldl (utf8ToUtf32 op) { curr = 0, need = 0, acc = acc } input is
+        { need = 0, acc = res } ->
+            Ok res
+
+        _ ->
+            Err InvalidSequence
+
+
+utf8ToUtf32 : (Int -> a -> a) -> Int -> UTF8Acc a -> UTF8Acc a
+utf8ToUtf32 add char { curr, need, acc } =
+    let
+        shiftAndAdd : Int -> Int
+        shiftAndAdd int =
+            Bitwise.shiftLeftBy 6 curr
+                |> Bitwise.or (Bitwise.and 0x3F int)
+    in
+    if need == 0 then
+        if Bitwise.and 0x80 char == 0 then
+            { curr = 0, need = 0, acc = add char acc }
+
+        else if Bitwise.and 0xE0 char == 0xC0 then
+            { curr = Bitwise.and 0x1F char, need = 1, acc = acc }
+
+        else if Bitwise.and 0xF0 char == 0xE0 then
+            { curr = Bitwise.and 0x0F char, need = 2, acc = acc }
+
+        else
+            { curr = Bitwise.and 7 char, need = 3, acc = acc }
+
+    else if need == 1 then
+        { curr = 0, need = 0, acc = add (shiftAndAdd char) acc }
+
+    else
+        { curr = shiftAndAdd char, need = need - 1, acc = acc }
+
+
+type alias UTF8Acc a =
+    { curr : Int, need : Int, acc : a }
+
+
+{-| Convert a String to UTF-8 bytes.
+
+    toBytes "hello"
+    --> [ 0x68, 0x65, 0x6C, 0x6C, 0x6F ]
+
+    toBytes "€"
+    --> [ 0xE2, 0x82, 0xAC ]
+
+-}
+toBytes : String -> Array Int
+toBytes input =
+    foldl (\byte acc -> Array.pushLast byte acc) [] input
+
+
+{-| Fold over a String, processing each UTF-8 byte.
+
+    foldl (+) 0 "A"
+    --> 65
+
+-}
+foldl : (Int -> a -> a) -> a -> String -> a
+foldl op initialAcc input =
+    String.foldl
+        (\char acc ->
+            utf32ToUtf8 op
+                (Char.toCode char)
+                acc
+        )
+        initialAcc
+        input
+
+
+{-| Number of UTF-8 bytes in a String.
+
+    length "hello"
+    --> 5
+
+    length "€"
+    --> 3
+
+-}
+length : String -> Int
+length input =
+    foldl (\_ acc -> acc + 1) 0 input
+
+
+utf32ToUtf8 : (Int -> a -> a) -> Int -> a -> a
+utf32ToUtf8 add char acc =
+    if char < 0x80 then
+        acc |> add char
+
+    else if char < 0x0800 then
+        acc
+            |> add (Bitwise.or 0xC0 <| Bitwise.shiftRightZfBy 6 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F char)
+
+    else if char < 0x00010000 then
+        acc
+            |> add (Bitwise.or 0xE0 <| Bitwise.shiftRightZfBy 12 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F <| Bitwise.shiftRightZfBy 6 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F char)
+
+    else
+        acc
+            |> add (Bitwise.or 0xF0 <| Bitwise.shiftRightZfBy 18 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F <| Bitwise.shiftRightZfBy 12 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F <| Bitwise.shiftRightZfBy 6 char)
+            |> add (Bitwise.or 0x80 <| Bitwise.and 0x3F char)

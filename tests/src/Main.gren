@@ -1,0 +1,89 @@
+module Main exposing (main)
+
+import Test.Runner.Node
+import Test
+import Expect
+import MD5
+import String.UTF8 as UTF8
+
+
+test : String -> String -> String -> Test.Test
+test description input output =
+    Test.test description <|
+        \_ ->
+            Expect.equal (MD5.digest input) output
+
+
+main : Test.Runner.Node.Program
+main =
+    Test.Runner.Node.run 
+        <| Test.describe "Tests"
+            [ md5Tests
+            , utf8Tests
+            ]
+
+
+md5Tests : Test.Test
+md5Tests =
+    Test.describe "MD5 Tests"
+        [ rfc1321Tests
+        , otherTests
+        ]
+
+
+rfc1321Tests : Test.Test
+rfc1321Tests =
+    Test.describe "Test cases listed in RFC 1321"
+        [ test "empty" "" "d41d8cd98f00b204e9800998ecf8427e"
+        , test "a" "a" "0cc175b9c0f1b6a831c399e269772661"
+        , test "abc" "abc" "900150983cd24fb0d6963f7d28e17f72"
+        , test "message digest" "message digest" "f96b697d7cb7938d525a2f31aaf161d0"
+        , test "lowercase alpha" "abcdefghijklmnopqrstuvwxyz" "c3fcd3d76192e4007dfb496cca67e13b"
+        , test "alphanum" "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" "d174ab98d277d9f5a5611c2c9f419d9f"
+        , test "numnumnum" "12345678901234567890123456789012345678901234567890123456789012345678901234567890" "57edf4a22be3c955ac49da2e2107b67a"
+        ]
+
+
+otherTests : Test.Test
+otherTests =
+    Test.describe "Random input tests"
+        [ test "foobar" "foobarbaz" "6df23dc03f9b54cc38a0fc1483df6e21"
+        , test "lorem" "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum." "db89bb5ceab87f9c0fcc2ab36c189c2c"
+        , test "latin1" "æ ø å ñ" "38e3f1e10c0b5072c874a72c3c6493d8"
+        , test "unicode" "€ ♝ ♧ ☐" "2adb08ac813a93665950fe9203faca10"
+        , test "newlines" "\n\n" "e1c06d85ae7b8b032bef47e42e4c08f9"
+        ]
+
+
+utf8Tests : Test.Test
+utf8Tests =
+    Test.describe "UTF-8 Tests"
+        [ Test.test "valid UTF-8 sequence" <|
+            \_ ->
+                UTF8.toString [ 0x68, 0x65, 0x6C, 0x6C, 0x6F ]
+                    |> Expect.equal (Ok "hello")
+        
+        , Test.test "valid UTF-8 emoji" <|
+            \_ ->
+                UTF8.toString [ 0xF0, 0x9F, 0x92, 0xA9 ]
+                    |> Expect.equal (Ok "💩")
+        
+        , Test.test "invalid UTF-8 sequence - incomplete" <|
+            \_ ->
+                UTF8.toString [ 0xF0 ]
+                    |> Expect.equal (Err UTF8.InvalidSequence)
+        
+        , Test.test "invalid UTF-8 sequence - truncated emoji" <|
+            \_ ->
+                UTF8.toString [ 0xF0, 0x9F, 0x92 ]
+                    |> Expect.equal (Err UTF8.InvalidSequence)
+        
+        , Test.test "toBytes and toString roundtrip" <|
+            \_ ->
+                let
+                    original = "Hello 世界 🌍"
+                    bytes = UTF8.toBytes original
+                in
+                UTF8.toString bytes
+                    |> Expect.equal (Ok original)
+        ]

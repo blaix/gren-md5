@@ -1,0 +1,13 @@
+{
+    "type": "package",
+    "platform": "common",
+    "name": "blaix/gren-md5",
+    "summary": "Compute MD5 digests in Gren",
+    "license": "BSD-3-Clause",
+    "version": "1.0.0",
+    "exposed-modules": ["MD5"],
+    "gren-version": "0.6.0 <= v < 0.7.0",
+    "dependencies": {
+        "gren-lang/core": "7.0.0 <= v < 8.0.0"
+    }
+}
